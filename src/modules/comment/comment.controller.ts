@@ -1,10 +1,10 @@
+import type {OfferDocument} from '../offer/offer.model.js';
+import {DocumentExistsMiddleware} from '../../shared/libs/rest/middleware/document-exists.middleware.js';
 import {inject, injectable} from 'inversify';
 import type {Request, Response} from 'express';
 import {plainToInstance} from 'class-transformer';
-import {StatusCodes} from 'http-status-codes';
 import {Component} from '../../shared/types/component.js';
 import {Controller} from '../../shared/libs/rest/controller.js';
-import {HttpError} from '../../shared/libs/rest/exception-filter.js';
 import {ValidateObjectIdMiddleware} from '../../shared/libs/rest/middleware/validate-object-id.middleware.js';
 import {ValidateBodyMiddleware} from '../../shared/libs/rest/middleware/validate-body.middleware.js';
 import {createCommentSchema} from '../../shared/libs/rest/validation-schemas.js';
@@ -24,8 +24,8 @@ export class CommentController extends Controller {
     @inject(Component.AuthService) private readonly auth: AuthService,
   ) {
     super();
-    this.addRoute({method: 'get', path: '/:offerId/comments', handler: this.index, middlewares: [new ValidateObjectIdMiddleware('offerId')]});
-    this.addRoute({method: 'post', path: '/:offerId/comments', handler: this.create, middlewares: [new ValidateObjectIdMiddleware('offerId'), new ValidateBodyMiddleware(createCommentSchema)]});
+    this.addRoute({method: 'get', path: '/:offerId/comments', handler: this.index, middlewares: [new ValidateObjectIdMiddleware('offerId'), new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer')]});
+    this.addRoute({method: 'post', path: '/:offerId/comments', handler: this.create, middlewares: [new ValidateObjectIdMiddleware('offerId'), new ValidateBodyMiddleware(createCommentSchema), new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer')]});
   }
 
   private async serialize(comment: CommentDocument): Promise<object> {
@@ -38,17 +38,11 @@ export class CommentController extends Controller {
   }
 
   private async index(request: Request, response: Response): Promise<void> {
-    if (!await this.offers.findById(request.params.offerId)) {
-      throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found');
-    }
     this.ok(response, await Promise.all((await this.comments.findByOfferId(request.params.offerId)).map((comment) => this.serialize(comment))));
   }
 
   private async create(request: Request, response: Response): Promise<void> {
-    const offer = await this.offers.findById(request.params.offerId);
-    if (!offer) {
-      throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found');
-    }
+    const offer = response.locals.offerId as OfferDocument;
     const user = await this.auth.getCurrentOrAnonymous(request);
     const comment = await this.comments.create({text: request.body.text, rating: request.body.rating, author: user._id, offer: offer._id});
     this.created(response, await this.serialize(comment));

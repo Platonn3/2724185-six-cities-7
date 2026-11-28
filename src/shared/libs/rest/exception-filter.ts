@@ -1,3 +1,4 @@
+import {MulterError} from 'multer';
 import type {ErrorRequestHandler} from 'express';
 import {StatusCodes} from 'http-status-codes';
 import type {Logger} from '../logger/logger.interface.js';
@@ -16,6 +17,10 @@ export function createExceptionFilter(logger: Logger): ErrorRequestHandler {
     }
     const message = error instanceof Error ? error.message : String(error);
     logger.error(message);
+    if (error instanceof MulterError) {
+      response.status(error.code === 'LIMIT_FILE_SIZE' ? StatusCodes.REQUEST_TOO_LONG : StatusCodes.BAD_REQUEST).json({error: message});
+      return;
+    }
     if (error instanceof HttpError) {
       response.status(error.statusCode).json({error: message});
       return;

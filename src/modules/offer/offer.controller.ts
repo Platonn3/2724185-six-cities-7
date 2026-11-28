@@ -1,3 +1,4 @@
+import {DocumentExistsMiddleware} from '../../shared/libs/rest/middleware/document-exists.middleware.js';
 import {inject, injectable} from 'inversify';
 import type {Request, Response} from 'express';
 import type {ParamsDictionary} from 'express-serve-static-core';
@@ -32,11 +33,11 @@ export class OfferController extends Controller {
     this.addRoute({method: 'post', path: '/', handler: this.create, middlewares: [new ValidateBodyMiddleware(createOfferSchema)]});
     this.addRoute({method: 'get', path: '/favorites', handler: this.favorites});
     this.addRoute({method: 'get', path: '/premium/:cityName', handler: this.premium, middlewares: [new ValidateParamsMiddleware(cityParamsSchema)]});
-    this.addRoute({method: 'get', path: '/:offerId', handler: this.show, middlewares: [new ValidateObjectIdMiddleware('offerId')]});
-    this.addRoute({method: 'patch', path: '/:offerId', handler: this.update, middlewares: [new ValidateObjectIdMiddleware('offerId'), new ValidateBodyMiddleware(updateOfferSchema)]});
-    this.addRoute({method: 'delete', path: '/:offerId', handler: this.delete, middlewares: [new ValidateObjectIdMiddleware('offerId')]});
-    this.addRoute({method: 'post', path: '/:offerId/favorite', handler: this.addFavorite, middlewares: [new ValidateObjectIdMiddleware('offerId')]});
-    this.addRoute({method: 'delete', path: '/:offerId/favorite', handler: this.removeFavorite, middlewares: [new ValidateObjectIdMiddleware('offerId')]});
+    this.addRoute({method: 'get', path: '/:offerId', handler: this.show, middlewares: [new ValidateObjectIdMiddleware('offerId'), new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer')]});
+    this.addRoute({method: 'patch', path: '/:offerId', handler: this.update, middlewares: [new ValidateObjectIdMiddleware('offerId'), new ValidateBodyMiddleware(updateOfferSchema), new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer')]});
+    this.addRoute({method: 'delete', path: '/:offerId', handler: this.delete, middlewares: [new ValidateObjectIdMiddleware('offerId'), new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer')]});
+    this.addRoute({method: 'post', path: '/:offerId/favorite', handler: this.addFavorite, middlewares: [new ValidateObjectIdMiddleware('offerId'), new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer')]});
+    this.addRoute({method: 'delete', path: '/:offerId/favorite', handler: this.removeFavorite, middlewares: [new ValidateObjectIdMiddleware('offerId'), new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer')]});
   }
 
   private async serialize(offer: OfferDocument, user: UserDocument | null): Promise<OfferRdo> {
@@ -46,14 +47,6 @@ export class OfferController extends Controller {
     }
     const isFavorite = user?.favoriteOffers.some((id) => id.toString() === offer.id) ?? false;
     return plainToInstance(OfferRdo, {...offer.toObject(), id: offer.id, isFavorite, author: {...author.toObject(), id: author.id}}, {excludeExtraneousValues: true});
-  }
-
-  private async getOffer(id: string): Promise<OfferDocument> {
-    const offer = await this.offers.findById(id);
-    if (!offer) {
-      throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found');
-    }
-    return offer;
   }
 
   private async index(request: Request, response: Response): Promise<void> {
@@ -68,7 +61,7 @@ export class OfferController extends Controller {
 
   private async show(request: Request, response: Response): Promise<void> {
     const user = await this.auth.getCurrentOrAnonymous(request);
-    this.ok(response, await this.serialize(await this.getOffer(request.params.offerId), user));
+    this.ok(response, await this.serialize(response.locals.offerId as OfferDocument, user));
   }
 
   private async create(request: Request<ParamsDictionary, unknown, CreateOfferRequestDto>, response: Response): Promise<void> {
@@ -80,18 +73,20 @@ export class OfferController extends Controller {
 
   private async update(request: Request<ParamsDictionary, unknown, UpdateOfferDto>, response: Response): Promise<void> {
     const user = await this.auth.getCurrentOrAnonymous(request);
-    const offer = await this.getOffer(request.params.offerId);
+    const offer = response.locals.offerId as OfferDocument;
     const {title, description, city, previewImage, images, isPremium, housingType, roomCount, guestCount, rentPrice, amenities, location} = request.body;
     const updates = Object.fromEntries(Object.entries({title, description, city, previewImage, images, isPremium, housingType, roomCount, guestCount, rentPrice, amenities, location}).filter(([, value]) => value !== undefined));
     const updated = await this.offers.updateById(offer.id, updates);
+    // Документ мог быть удалён между middleware и атомарным обновлением.
     if (!updated) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found');
     }
     this.ok(response, await this.serialize(updated, user));
   }
 
-  private async delete(request: Request, response: Response): Promise<void> {
-    const offer = await this.getOffer(request.params.offerId);
+  private async delete(_request: Request, response: Response): Promise<void> {
+    const offer = response.locals.offerId as OfferDocument;
+    // Учитываем конкурентное удаление после проверки middleware.
     if (!await this.offers.deleteById(offer.id)) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found');
     }
@@ -105,7 +100,7 @@ export class OfferController extends Controller {
 
   private async addFavorite(request: Request, response: Response): Promise<void> {
     const user = await this.auth.getCurrentOrAnonymous(request);
-    const offer = await this.getOffer(request.params.offerId);
+    const offer = response.locals.offerId as OfferDocument;
     await this.offers.addToFavorites(user.id, offer._id);
     const updatedUser = await this.auth.getCurrentOrAnonymous(request);
     this.ok(response, await this.serialize(offer, updatedUser));
@@ -113,7 +108,7 @@ export class OfferController extends Controller {
 
   private async removeFavorite(request: Request, response: Response): Promise<void> {
     const user = await this.auth.getCurrentOrAnonymous(request);
-    const offer = await this.getOffer(request.params.offerId);
+    const offer = response.locals.offerId as OfferDocument;
     await this.offers.removeFromFavorites(user.id, offer._id);
     const updatedUser = await this.auth.getCurrentOrAnonymous(request);
     this.ok(response, await this.serialize(offer, updatedUser));

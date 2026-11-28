@@ -1,12 +1,12 @@
+import type {DocumentFinder} from '../../shared/libs/rest/document-finder.interface.js';
 import type {Types} from 'mongoose';
 import type {CityName} from '../../types/index.js';
 import type {CreateOfferDto} from './dto/create-offer.dto.js';
 import type {UpdateOfferDto} from './dto/update-offer.dto.js';
 import type {OfferDocument} from './offer.model.js';
 
-export interface OfferService {
+export interface OfferService extends DocumentFinder<OfferDocument> {
   find(): Promise<OfferDocument[]>;
-  findById(id: string): Promise<OfferDocument | null>;
   findPremiumByCity(city: CityName): Promise<OfferDocument[]>;
   findFavorites(userId: string): Promise<OfferDocument[]>;
   create(data: CreateOfferDto): Promise<OfferDocument>;

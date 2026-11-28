@@ -5,6 +5,7 @@ import {injectable} from 'inversify';
 import type {Config} from './config.interface.js';
 
 export type RestConfigSchema = {
+  uploadDirectory: string;
   port: number;
   dbHost: string;
   dbUri: string;
@@ -13,6 +14,16 @@ export type RestConfigSchema = {
 };
 
 const schema: Schema<RestConfigSchema> = {
+  uploadDirectory: {
+    doc: 'Директория пользовательских файлов относительно рабочей директории или абсолютный путь',
+    format: (value: string): void => {
+      if (typeof value !== 'string' || value.trim().length === 0) {
+        throw new Error('UPLOAD_DIRECTORY не должен быть пустым.');
+      }
+    },
+    env: 'UPLOAD_DIRECTORY',
+    default: 'uploads',
+  },
   port: {
     doc: 'Порт REST API сервера',
     format: 'port',
