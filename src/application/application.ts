@@ -1,3 +1,5 @@
+import {mkdir} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import express, {type Express} from 'express';
 import {inject, injectable} from 'inversify';
 import type {Config} from '../shared/libs/config/config.interface.js';
@@ -24,9 +26,11 @@ export class Application {
 
   private registerMiddleware(): void {
     this.app.use(express.json());
+    this.app.use('/uploads', express.static(resolve(this.config.get('uploadDirectory')), {dotfiles: 'deny', index: false}));
   }
 
   public async init(): Promise<void> {
+    await mkdir(resolve(this.config.get('uploadDirectory')), {recursive: true});
     this.registerMiddleware();
     this.app.use('/api/offers', this.commentController.router);
     this.app.use('/api/offers', this.offerController.router);

@@ -25,6 +25,10 @@ export class DefaultUserService implements UserService {
     return this.userModel.findById(id).exec();
   }
 
+  public async updateAvatar(id: string, avatarPath: string): Promise<UserDocument | null> {
+    return this.userModel.findByIdAndUpdate(id, {$set: {avatarPath}}, {new: true}).exec();
+  }
+
   public async findByEmail(email: string): Promise<UserDocument | null> {
     return this.userModel.findOne({email}).exec();
   }

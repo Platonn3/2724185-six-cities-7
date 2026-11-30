@@ -1,3 +1,7 @@
+import type {Config} from '../../shared/libs/config/config.interface.js';
+import {ValidateObjectIdMiddleware} from '../../shared/libs/rest/middleware/validate-object-id.middleware.js';
+import {DocumentExistsMiddleware} from '../../shared/libs/rest/middleware/document-exists.middleware.js';
+import {UploadFileMiddleware} from '../../shared/libs/rest/middleware/upload-file.middleware.js';
 import {inject, injectable} from 'inversify';
 import type {Request, Response} from 'express';
 import type {ParamsDictionary} from 'express-serve-static-core';
@@ -19,10 +23,16 @@ import {UserRdo} from './rdo/user.rdo.js';
 @injectable()
 export class UserController extends Controller {
   constructor(
+    @inject(Component.Config) config: Config,
     @inject(Component.UserService) private readonly users: UserService,
     @inject(Component.AuthService) private readonly auth: AuthService,
   ) {
     super();
+    this.addRoute({method: 'post', path: '/:userId/avatar', handler: this.uploadAvatar, middlewares: [
+      new ValidateObjectIdMiddleware('userId'),
+      new UploadFileMiddleware(config.get('uploadDirectory'), 'avatar', ['image/jpeg', 'image/png'], 1024 * 1024),
+      new DocumentExistsMiddleware(this.users, 'userId', 'User'),
+    ]});
     this.addRoute({method: 'post', path: '/register', handler: this.create, middlewares: [new ValidateBodyMiddleware(createUserSchema)]});
     this.addRoute({method: 'get', path: '/login', handler: this.checkAuth});
     this.addRoute({method: 'post', path: '/login', handler: this.login, middlewares: [new ValidateBodyMiddleware(loginSchema)]});
@@ -55,6 +65,19 @@ export class UserController extends Controller {
       throw new HttpError(StatusCodes.UNAUTHORIZED, 'Invalid email or password');
     }
     this.ok(response, {...this.serialize(user), token: this.auth.createToken(user.id)});
+  }
+
+  private async uploadAvatar(request: Request, response: Response): Promise<void> {
+    const user = await this.auth.requireUser(request);
+    if (user.id !== request.params.userId) {
+      throw new HttpError(StatusCodes.FORBIDDEN, 'Only the profile owner can upload an avatar');
+    }
+    const file = request.file as Express.Multer.File;
+    const updated = await this.users.updateAvatar(user.id, `/uploads/${file.filename}`);
+    if (!updated) {
+      throw new HttpError(StatusCodes.NOT_FOUND, 'User not found');
+    }
+    this.ok(response, this.serialize(updated));
   }
 
   private async checkAuth(request: Request, response: Response): Promise<void> {

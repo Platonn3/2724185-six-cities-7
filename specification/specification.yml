@@ -238,6 +238,52 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/OfferNotFound'
+  /users/{userId}/avatar:
+    post:
+      tags: [Users]
+      summary: Загрузить аватар текущего пользователя
+      operationId: uploadAvatar
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-fA-F0-9]{24}$'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [avatar]
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+                  description: JPEG или PNG, не более 1 МБ.
+            encoding:
+              avatar:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          description: Пользователь с обновлённым путём к аватару (/uploads/имя-файла).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Пользователь не найден
+        '413':
+          description: Файл превышает 1 МБ
   /users/register:
     post:
       tags: [Users]
@@ -380,9 +426,9 @@ components:
           example: alexey@example.com
         avatarPath:
           type: string
-          format: uri
+          format: uri-reference
           nullable: true
-          example: https://example.com/avatar.jpg
+          example: /uploads/V1StGXR8_Z5jdHi6B-myT.jpg
         type:
           $ref: '#/components/schemas/UserType'
     UserRegister:

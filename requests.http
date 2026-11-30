@@ -1,0 +1,31 @@
+@baseUrl = http://localhost:4000
+
+### Регистрация (для повторного запуска используйте другой email)
+# @name register
+POST {{baseUrl}}/api/users/register
+Content-Type: application/json
+
+{"name":"Платон","email":"avatar-test@example.com","password":"secret123","type":"regular"}
+
+### Вход
+# @name login
+POST {{baseUrl}}/api/users/login
+Content-Type: application/json
+
+{"email":"avatar-test@example.com","password":"secret123"}
+
+### Загрузка аватара (REST Client для VS Code)
+# @name uploadAvatar
+POST {{baseUrl}}/api/users/{{login.response.body.id}}/avatar
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: multipart/form-data; boundary=SixCitiesBoundary
+
+--SixCitiesBoundary
+Content-Disposition: form-data; name="avatar"; filename="avatar.jpg"
+Content-Type: image/jpeg
+
+< ./markup/img/avatar-max.jpg
+--SixCitiesBoundary--
+
+### Получение загруженного файла
+GET {{baseUrl}}{{uploadAvatar.response.body.avatarPath}}
