@@ -30,6 +30,7 @@ paths:
             application/json:
               schema:
                 type: array
+                maxItems: 60
                 items:
                   $ref: '#/components/schemas/Offer'
         '401':
@@ -120,6 +121,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Offer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -162,6 +165,8 @@ paths:
       responses:
         '204':
           description: Предложение удалено
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -184,6 +189,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Offer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -201,6 +208,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Offer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -224,6 +233,8 @@ paths:
                 maxItems: 50
                 items:
                   $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '404':
           $ref: '#/components/responses/OfferNotFound'
     post:
@@ -565,10 +576,14 @@ components:
         isFavorite:
           type: boolean
         rating:
-          type: number
-          format: float
-          minimum: 1
-          maximum: 5
+          description: Средняя оценка по комментариям. Новое предложение без комментариев получает 0.
+          oneOf:
+            - type: number
+              enum: [0]
+            - type: number
+              format: float
+              minimum: 1
+              maximum: 5
         housingType:
           $ref: '#/components/schemas/HousingType'
         roomCount:

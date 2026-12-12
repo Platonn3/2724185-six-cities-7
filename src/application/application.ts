@@ -1,5 +1,6 @@
 import {mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import cors from 'cors';
 import express, {type Express} from 'express';
 import {inject, injectable} from 'inversify';
 import type {Config} from '../shared/libs/config/config.interface.js';
@@ -25,6 +26,7 @@ export class Application {
   ) {}
 
   private registerMiddleware(): void {
+    this.app.use(cors());
     this.app.use(express.json());
     this.app.use('/uploads', express.static(resolve(this.config.get('uploadDirectory')), {dotfiles: 'deny', index: false}));
   }
