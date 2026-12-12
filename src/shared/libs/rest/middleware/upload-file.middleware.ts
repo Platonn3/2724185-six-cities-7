@@ -1,4 +1,4 @@
-import {unlink} from 'node:fs/promises';
+import {open, unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import type {NextFunction, Request, RequestHandler, Response} from 'express';
 import multer from 'multer';
@@ -31,6 +31,27 @@ export class UploadFileMiddleware implements Middleware {
     }).single(field);
   }
 
+  private async validateImage(file: Express.Multer.File): Promise<void> {
+    const signatures: Record<string, Buffer | undefined> = {
+      'image/jpeg': Buffer.from([0xff, 0xd8, 0xff]),
+      'image/png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    };
+    const signature = signatures[file.mimetype];
+    if (!signature) {
+      throw new HttpError(StatusCodes.BAD_REQUEST, 'Unsupported file type');
+    }
+    const handle = await open(file.path);
+    try {
+      const header = Buffer.alloc(signature.length);
+      const {bytesRead} = await handle.read(header, 0, header.length, 0);
+      if (bytesRead !== signature.length || !header.equals(signature)) {
+        throw new HttpError(StatusCodes.BAD_REQUEST, 'Invalid image content');
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+
   public execute(request: Request, response: Response, next: NextFunction): void {
     this.upload(request, response, (error: unknown) => {
       if (error) {
@@ -56,7 +77,7 @@ export class UploadFileMiddleware implements Middleware {
           cleanup();
         }
       });
-      next();
+      void this.validateImage(request.file).then(() => next(), next);
     });
   }
 }

@@ -13,6 +13,7 @@ import {AuthService} from '../dist/shared/libs/auth/auth.service.js';
 import {createExceptionFilter} from '../dist/shared/libs/rest/exception-filter.js';
 
 const jpeg = await readFile(new URL('../markup/img/avatar-max.jpg', import.meta.url));
+const png = await readFile(new URL('../markup/img/no-places.png', import.meta.url));
 const userId = '000000000000000000000002';
 const missingId = '000000000000000000000003';
 const user = {id: userId, name: 'Test', email: 'test@example.com', type: 'regular', toObject() {return {...this};}};
@@ -26,7 +27,8 @@ async function start(app) {
 
 function form(type = 'image/jpeg', size, field = 'avatar') {
   const data = new FormData();
-  data.set(field, new Blob([size === undefined ? jpeg : new Uint8Array(size)], {type}), '../../original.png');
+  const image = type === 'image/png' ? png : jpeg;
+  data.set(field, new Blob([size === undefined ? image : new Uint8Array(size)], {type}), '../../original.png');
   return data;
 }
 
@@ -71,8 +73,11 @@ test('avatar upload, static download, validation, authorization and cleanup', as
     assert.equal(otherResult.status, 200);
     assert.equal((await otherResult.json()).id, missingId);
     assert.equal(user.avatarPath, result.avatarPath);
+    const invalidImage = new FormData();
+    invalidImage.set('avatar', new Blob(['not a JPEG'], {type: 'image/jpeg'}), 'fake.jpg');
     for (const [body, status] of [
       [form('text/html'), 400],
+      [invalidImage, 400],
       [form('image/jpeg', 1024 * 1024 + 1), 413],
       [form('image/jpeg', 10, 'wrong'), 400],
       [new FormData(), 400],
@@ -97,7 +102,8 @@ test('avatar upload, static download, validation, authorization and cleanup', as
 
 test('offer and comment routes check existence after input validation', async () => {
   let reads = 0;
-  const offers = {async findById() {reads++; return null;}};
+  const findById = async () => {reads++; return null;};
+  const offers = {findById, findByIdForDeletion: findById};
   const auth = new AuthService({get() {return 'test-secret';}}, {async findById() {return user;}});
   const headers = {'Content-Type': 'application/json', Authorization: `Bearer ${await auth.createToken(userId)}`};
   const app = express();
@@ -143,4 +149,33 @@ test('document middleware passes the fetched document to the handler without a s
   assert.equal(reads, 1);
   assert.equal(nextCalls, 1);
   assert.equal(response.locals.userId, user);
+});
+
+test('offer list accepts an explicit limit and returns the fields required for a list item', async () => {
+  const requestedLimits = [];
+  const listing = {
+    id: missingId, title: 'An apartment in Paris', city: {name: 'Paris'},
+    rating: 0, description: 'Full description omitted from the list',
+    toObject() {return {...this};},
+  };
+  const offers = {async find(limit) {requestedLimits.push(limit); return [listing];}};
+  const app = express();
+  app.use('/api/offers', new OfferController(offers, {}, {}).router);
+  app.use(createExceptionFilter(logger));
+  const server = await start(app);
+  try {
+    const url = `${server.url}/api/offers`;
+    const explicit = await fetch(`${url}?limit=75`);
+    assert.equal(explicit.status, 200);
+    const [item] = await explicit.json();
+    assert.equal(item.id, missingId);
+    assert.equal(item.rating, 1);
+    assert.equal(item.isFavorite, false);
+    assert.equal(item.description, undefined);
+    assert.equal((await fetch(url)).status, 200);
+    assert.equal((await fetch(`${url}?limit=2&limit=3`)).status, 400);
+    assert.deepEqual(requestedLimits, [75, undefined]);
+  } finally {
+    await server.close();
+  }
 });
