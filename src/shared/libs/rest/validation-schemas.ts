@@ -14,7 +14,7 @@ const offerFields = {
   roomCount: Joi.number().integer().min(1).max(8),
   guestCount: Joi.number().integer().min(1).max(10),
   rentPrice: Joi.number().integer().min(100).max(100000),
-  amenities: Joi.array().items(Joi.string().valid('Breakfast', 'Air conditioning', 'Laptop friendly workspace', 'Baby seat', 'Washer', 'Towels', 'Fridge').required()),
+  amenities: Joi.array().items(Joi.string().valid('Breakfast', 'Air conditioning', 'Laptop friendly workspace', 'Baby seat', 'Washer', 'Towels', 'Fridge')),
   location,
 };
 export const createOfferSchema = Joi.object(offerFields).fork(Object.keys(offerFields), (schema) => schema.required()).required();
